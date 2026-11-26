@@ -1,7 +1,6 @@
 package dev.dsh.gametest;
 
 import com.google.gson.JsonObject;
-import java.util.Set;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -31,18 +30,6 @@ final class Automation {
 
     static void validate(Arguments args) {
         String action = action(args);
-        Set<String> allowed = switch (action) {
-            case "move_to", "elytra" -> Set.of("position", "timeout_ticks");
-            case "tunnel" -> Set.of("direction", "length", "timeout_ticks");
-            case "mine" -> Set.of("from", "to", "radius", "block", "count", "timeout_ticks");
-            case "farm" -> Set.of("from", "to", "radius", "crop", "count", "farm_mode", "timeout_ticks");
-            case "follow" -> Set.of("entity_uuid", "distance", "duration_ticks", "timeout_ticks");
-            case "surface" -> Set.of("timeout_ticks");
-            default -> Set.of();
-        };
-        for (String key : args.values().keySet()) {
-            if (!key.equals("action") && !allowed.contains(key)) throw new IllegalArgumentException(key + " cannot be used with " + action);
-        }
         String required = switch (action) {
             case "move_to", "elytra" -> "position";
             case "mine" -> "block";

@@ -25,6 +25,7 @@ final class ToolCatalog {
             JsonObject copy = tool.deepCopy();
             copy.remove("record");
             copy.remove("recordActions");
+            copy.remove("actionArguments");
             result.add(copy);
         }
         return result;
@@ -41,7 +42,23 @@ final class ToolCatalog {
     static void validate(String tool, JsonObject args) {
         JsonObject definition = TOOLS.get(tool);
         if (definition == null) throw new IllegalArgumentException("Unknown tool " + tool);
-        validate(definition.getAsJsonObject("inputSchema"), args, "arguments");
+        JsonObject schema = definition.getAsJsonObject("inputSchema");
+        JsonObject properties = schema.getAsJsonObject("properties");
+        JsonArray required = schema.has("required") ? schema.getAsJsonArray("required") : new JsonArray();
+        JsonObject actions = definition.getAsJsonObject("actionArguments");
+        JsonArray used = null;
+        if (actions != null && args.get("action") instanceof JsonPrimitive action && action.isString()) {
+            used = actions.getAsJsonArray(Automation.action(new Arguments(args)));
+            if (used == null) used = new JsonArray();
+        }
+        var fields = args.entrySet().iterator();
+        while (fields.hasNext()) {
+            var field = fields.next();
+            var key = new JsonPrimitive(field.getKey());
+            if (!properties.has(field.getKey()) || required.contains(key)) continue;
+            if (new JsonPrimitive("").equals(field.getValue()) || used != null && !used.contains(key)) fields.remove();
+        }
+        validate(schema, args, "arguments");
         if (tool.equals("task")) Automation.validate(new Arguments(args));
         if (tool.equals("run_command")) CommandFeedback.command(new Arguments(args));
         if (tool.equals("assert_container_slot") && !args.has("item") && !args.has("name") && !args.has("count")) {
@@ -50,6 +67,8 @@ final class ToolCatalog {
     }
 
     private static void validate(JsonObject schema, JsonElement value, String path) {
+        // 可选字段的第二个分支仅接受空字符串，已在工具入口按缺省移除。
+        if (schema.has("oneOf")) schema = schema.getAsJsonArray("oneOf").get(0).getAsJsonObject();
         String type = schema.get("type").getAsString();
         boolean valid = switch (type) {
             case "object" -> value.isJsonObject();

@@ -61,7 +61,9 @@ const template = defineConfig({
 
 type JsonSchema = ToolDefinition['parameters']
 interface McpSchema {
-  type: JsonSchema['type']
+  type?: JsonSchema['type']
+  oneOf?: McpSchema[]
+  const?: string
   description?: string
   required?: string[]
   enum?: string[]
@@ -75,6 +77,7 @@ interface ToolSpec {
   inputSchema: McpSchema
   record: boolean
   recordActions?: string[]
+  actionArguments?: Record<string, string[]>
 }
 
 const toolSpecs = JSON.parse(readFileSync(new URL('../protocol/tools.json', import.meta.url), 'utf8')) as ToolSpec[]
@@ -82,15 +85,26 @@ const toolSpecs = JSON.parse(readFileSync(new URL('../protocol/tools.json', impo
 // DSH's raw schema subset does not include bounds or typed additional properties.
 // The mod validates these constraints against the complete MCP declaration.
 function dshSchema(schema: McpSchema): JsonSchema {
-  const { type, description, required, properties, additionalProperties, enum: literals } = schema
+  const { type, description, required, properties, additionalProperties, enum: literals, oneOf } = schema
   return {
-    type,
+    ...(type === undefined ? {} : { type }),
+    ...(oneOf && { oneOf: oneOf.map(dshSchema) }),
+    ...(schema.const !== undefined && { const: schema.const }),
     ...(description !== undefined && { description }),
     ...(required && { required }),
     ...(literals && { enum: literals }),
     ...(properties && { properties: Object.fromEntries(Object.entries(properties).map(([key, value]) => [key, dshSchema(value)])) }),
     ...(additionalProperties !== undefined && { additionalProperties: additionalProperties !== false }),
   } as JsonSchema
+}
+
+function toolArguments(tool: ToolSpec, args: Record<string, unknown>): Record<string, unknown> {
+  const { properties = {}, required = [] } = tool.inputSchema
+  const action = typeof args.action === 'string' ? args.action.replace(/^#/, '') : ''
+  const fields = tool.actionArguments
+  const used = fields && (Object.hasOwn(fields, action) ? fields[action] : [])
+  return Object.fromEntries(Object.entries(args).filter(([key, value]) =>
+    !Object.hasOwn(properties, key) || required.includes(key) || value !== '' && (!used || used.includes(key))))
 }
 
 function owner(exec: ToolRunContext) {
@@ -237,7 +251,8 @@ export async function apply(ctx: Context & { dshLoader: HostAPI }) {
 
   for (const tool of toolSpecs) {
     if (tool.name === 'replay_start' || tool.name === 'return_to_title') continue
-    register(tool.name, tool.description, dshSchema(tool.inputSchema), async (args, exec, lease) => {
+    register(tool.name, tool.description, dshSchema(tool.inputSchema), async (raw, exec, lease) => {
+      const args = toolArguments(tool, raw)
       const { recordings, mcp, connection } = lease
       const action = typeof args.action === 'string' ? args.action.replace(/^#/, '') : ''
       const taskStarts = tool.recordActions?.includes(action) === true

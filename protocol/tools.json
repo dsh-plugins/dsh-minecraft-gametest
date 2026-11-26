@@ -73,37 +73,43 @@
       "type": "object",
       "properties": {
         "target": {
-          "type": "object",
-          "properties": {
-            "x": {
-              "type": "number",
-              "description": "X coordinate."
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "description": "X coordinate."
+                },
+                "y": {
+                  "type": "number",
+                  "description": "Y coordinate."
+                },
+                "z": {
+                  "type": "number",
+                  "description": "Z coordinate."
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "z"
+              ],
+              "additionalProperties": false
             },
-            "y": {
-              "type": "number",
-              "description": "Y coordinate."
-            },
-            "z": {
-              "type": "number",
-              "description": "Z coordinate."
+            {
+              "type": "string",
+              "const": ""
             }
-          },
-          "required": [
-            "x",
-            "y",
-            "z"
-          ],
-          "additionalProperties": false
+          ]
         },
         "yaw": {
-          "type": "number",
-          "description": "Yaw in degrees."
+          "description": "Yaw in degrees.",
+          "oneOf": [{ "type": "number" }, { "type": "string", "const": "" }]
         },
         "pitch": {
-          "type": "number",
           "description": "Pitch in degrees.",
-          "minimum": -90,
-          "maximum": 90
+          "oneOf": [{ "type": "number", "minimum": -90, "maximum": 90 }, { "type": "string", "const": "" }]
         },
         "entity_uuid": {
           "type": "string",
@@ -349,10 +355,8 @@
           "description": "Optional signature of the specific slot's item ID, display name, count and lore. Copy it before clicking a container slot."
         },
         "button": {
-          "type": "integer",
           "description": "Mouse button; 0 left, 1 right, 2 middle.",
-          "minimum": 0,
-          "maximum": 2
+          "oneOf": [{ "type": "integer", "minimum": 0, "maximum": 2 }, { "type": "string", "const": "" }]
         }
       },
       "required": [
@@ -380,16 +384,12 @@
           "description": "Key name such as E, SPACE, ESCAPE, or LEFT_SHIFT."
         },
         "ticks": {
-          "type": "integer",
           "description": "Number of client ticks.",
-          "minimum": 1,
-          "maximum": 100
+          "oneOf": [{ "type": "integer", "minimum": 1, "maximum": 100 }, { "type": "string", "const": "" }]
         },
         "modifiers": {
-          "type": "integer",
           "description": "Portable modifier bit mask: shift 1, control 2, alt 4, super 8.",
-          "minimum": 0,
-          "maximum": 15
+          "oneOf": [{ "type": "integer", "minimum": 0, "maximum": 15 }, { "type": "string", "const": "" }]
         }
       },
       "required": [
@@ -419,32 +419,28 @@
           ]
         },
         "button": {
-          "type": "integer",
           "description": "Mouse button: 0 left, 1 right, 2 middle.",
-          "minimum": 0,
-          "maximum": 2
+          "oneOf": [{ "type": "integer", "minimum": 0, "maximum": 2 }, { "type": "string", "const": "" }]
         },
         "x": {
-          "type": "number",
-          "description": "Start X in GUI pixels."
+          "description": "Start X in GUI pixels.",
+          "oneOf": [{ "type": "number" }, { "type": "string", "const": "" }]
         },
         "y": {
-          "type": "number",
-          "description": "Start Y in GUI pixels."
+          "description": "Start Y in GUI pixels.",
+          "oneOf": [{ "type": "number" }, { "type": "string", "const": "" }]
         },
         "to_x": {
-          "type": "number",
-          "description": "Drag end X in GUI pixels."
+          "description": "Drag end X in GUI pixels.",
+          "oneOf": [{ "type": "number" }, { "type": "string", "const": "" }]
         },
         "to_y": {
-          "type": "number",
-          "description": "Drag end Y in GUI pixels."
+          "description": "Drag end Y in GUI pixels.",
+          "oneOf": [{ "type": "number" }, { "type": "string", "const": "" }]
         },
         "scroll": {
-          "type": "number",
           "description": "Signed vertical scroll amount.",
-          "minimum": -20,
-          "maximum": 20
+          "oneOf": [{ "type": "number", "minimum": -20, "maximum": 20 }, { "type": "string", "const": "" }]
         }
       },
       "required": [
@@ -456,7 +452,12 @@
       "readOnlyHint": false,
       "destructiveHint": true
     },
-    "record": true
+    "record": true,
+    "actionArguments": {
+      "click": ["button", "x", "y"],
+      "drag": ["button", "x", "y", "to_x", "to_y"],
+      "scroll": ["x", "y", "scroll"]
+    }
   },
   {
     "name": "wait_ticks",
@@ -516,11 +517,19 @@
           "description": "Block ID such as minecraft:oak_log."
         },
         "properties": {
-          "type": "object",
           "description": "Expected block property names and string values.",
-          "additionalProperties": {
-            "type": "string"
-          }
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "string",
+              "const": ""
+            }
+          ]
         }
       },
       "required": [
@@ -565,10 +574,8 @@
           "additionalProperties": false
         },
         "tolerance": {
-          "type": "number",
           "description": "Allowed distance in blocks; default 0.5.",
-          "minimum": 0,
-          "maximum": 16
+          "oneOf": [{ "type": "number", "minimum": 0, "maximum": 16 }, { "type": "string", "const": "" }]
         }
       },
       "required": [
@@ -618,12 +625,13 @@
         "title": { "type": "string", "description": "Optional exact container title." },
         "item": { "type": "string", "description": "Expected Minecraft item ID, or minecraft:air for an empty slot." },
         "name": { "type": "string", "description": "Expected exact display name, called label in container metadata." },
-        "count": { "type": "integer", "description": "Expected stack size. Use 0 for an empty slot.", "minimum": 0 },
+        "count": {
+          "description": "Expected stack size. Use 0 for an empty slot.",
+          "oneOf": [{ "type": "integer", "minimum": 0 }, { "type": "string", "const": "" }]
+        },
         "wait_ticks": {
-          "type": "integer",
           "description": "Maximum number of client ticks to wait for synchronization. Default 40. Use 0 for an immediate check.",
-          "minimum": 0,
-          "maximum": 200
+          "oneOf": [{ "type": "integer", "minimum": 0, "maximum": 200 }, { "type": "string", "const": "" }]
         }
       },
       "required": ["slot"],
@@ -643,10 +651,8 @@
           "description": "A single Minecraft command, such as /list. The leading slash is optional."
         },
         "wait_ticks": {
-          "type": "integer",
           "description": "Client ticks to collect feedback after sending the command. Default 30.",
-          "minimum": 1,
-          "maximum": 200
+          "oneOf": [{ "type": "integer", "minimum": 1, "maximum": 200 }, { "type": "string", "const": "" }]
         },
         "expect_feedback": {
           "type": "string",
@@ -701,28 +707,36 @@
           ]
         },
         "position": {
-          "type": "object",
-          "properties": {
-            "x": {
-              "type": "integer",
-              "description": "X coordinate."
+          "description": "Target feet block (move_to) or target point at the block center (elytra).",
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "integer",
+                  "description": "X coordinate."
+                },
+                "y": {
+                  "type": "integer",
+                  "description": "Y coordinate."
+                },
+                "z": {
+                  "type": "integer",
+                  "description": "Z coordinate."
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "z"
+              ],
+              "additionalProperties": false
             },
-            "y": {
-              "type": "integer",
-              "description": "Y coordinate."
-            },
-            "z": {
-              "type": "integer",
-              "description": "Z coordinate."
+            {
+              "type": "string",
+              "const": ""
             }
-          },
-          "required": [
-            "x",
-            "y",
-            "z"
-          ],
-          "additionalProperties": false,
-          "description": "Target feet block (move_to) or target point at the block center (elytra)."
+          ]
         },
         "direction": {
           "type": "string",
@@ -731,78 +745,89 @@
             "north",
             "south",
             "east",
-            "west"
+            "west",
+            ""
           ]
         },
         "length": {
-          "type": "integer",
           "description": "Number of 1x2 sections to dig (tunnel); default 8.",
-          "minimum": 1,
-          "maximum": 64
+          "oneOf": [{ "type": "integer", "minimum": 1, "maximum": 64 }, { "type": "string", "const": "" }]
         },
         "block": {
           "type": "string",
           "description": "Block registry ID to mine, such as minecraft:coal_ore (required for mine)."
         },
         "from": {
-          "type": "object",
-          "properties": {
-            "x": {
-              "type": "integer",
-              "description": "X coordinate."
+          "description": "First corner of the inclusive mine/farm area. Supply both corners.",
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "integer",
+                  "description": "X coordinate."
+                },
+                "y": {
+                  "type": "integer",
+                  "description": "Y coordinate."
+                },
+                "z": {
+                  "type": "integer",
+                  "description": "Z coordinate."
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "z"
+              ],
+              "additionalProperties": false
             },
-            "y": {
-              "type": "integer",
-              "description": "Y coordinate."
-            },
-            "z": {
-              "type": "integer",
-              "description": "Z coordinate."
+            {
+              "type": "string",
+              "const": ""
             }
-          },
-          "required": [
-            "x",
-            "y",
-            "z"
-          ],
-          "additionalProperties": false,
-          "description": "First corner of the inclusive mine/farm area. Supply both corners."
+          ]
         },
         "to": {
-          "type": "object",
-          "properties": {
-            "x": {
-              "type": "integer",
-              "description": "X coordinate."
+          "description": "Second corner of the inclusive mine/farm area.",
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "integer",
+                  "description": "X coordinate."
+                },
+                "y": {
+                  "type": "integer",
+                  "description": "Y coordinate."
+                },
+                "z": {
+                  "type": "integer",
+                  "description": "Z coordinate."
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "z"
+              ],
+              "additionalProperties": false
             },
-            "y": {
-              "type": "integer",
-              "description": "Y coordinate."
-            },
-            "z": {
-              "type": "integer",
-              "description": "Z coordinate."
+            {
+              "type": "string",
+              "const": ""
             }
-          },
-          "required": [
-            "x",
-            "y",
-            "z"
-          ],
-          "additionalProperties": false,
-          "description": "Second corner of the inclusive mine/farm area."
+          ]
         },
         "radius": {
-          "type": "integer",
           "description": "Horizontal search radius if no corners are given (mine/farm). Default 12.",
-          "minimum": 1,
-          "maximum": 24
+          "oneOf": [{ "type": "integer", "minimum": 1, "maximum": 24 }, { "type": "string", "const": "" }]
         },
         "count": {
-          "type": "integer",
           "description": "Maximum blocks mined or crops tended/harvested; default 16.",
-          "minimum": 1,
-          "maximum": 128
+          "oneOf": [{ "type": "integer", "minimum": 1, "maximum": 128 }, { "type": "string", "const": "" }]
         },
         "crop": {
           "type": "string",
@@ -812,7 +837,8 @@
             "carrots",
             "potatoes",
             "beetroots",
-            "nether_wart"
+            "nether_wart",
+            ""
           ]
         },
         "farm_mode": {
@@ -821,7 +847,8 @@
           "enum": [
             "harvest",
             "replant",
-            "till"
+            "till",
+            ""
           ]
         },
         "entity_uuid": {
@@ -829,22 +856,16 @@
           "description": "Loaded entity to follow (required for follow)."
         },
         "distance": {
-          "type": "number",
           "description": "Follow distance in blocks; default 3.",
-          "minimum": 1.5,
-          "maximum": 16
+          "oneOf": [{ "type": "number", "minimum": 1.5, "maximum": 16 }, { "type": "string", "const": "" }]
         },
         "duration_ticks": {
-          "type": "integer",
           "description": "Active follow duration; default 600. Paused ticks are excluded.",
-          "minimum": 1,
-          "maximum": 24000
+          "oneOf": [{ "type": "integer", "minimum": 1, "maximum": 24000 }, { "type": "string", "const": "" }]
         },
         "timeout_ticks": {
-          "type": "integer",
           "description": "Task tick limit excluding pauses. Default depends on the action.",
-          "minimum": 1,
-          "maximum": 24000
+          "oneOf": [{ "type": "integer", "minimum": 1, "maximum": 24000 }, { "type": "string", "const": "" }]
         }
       },
       "required": [
@@ -865,7 +886,16 @@
       "follow",
       "surface",
       "elytra"
-    ]
+    ],
+    "actionArguments": {
+      "move_to": ["position", "timeout_ticks"],
+      "elytra": ["position", "timeout_ticks"],
+      "tunnel": ["direction", "length", "timeout_ticks"],
+      "mine": ["from", "to", "radius", "block", "count", "timeout_ticks"],
+      "farm": ["from", "to", "radius", "crop", "count", "farm_mode", "timeout_ticks"],
+      "follow": ["entity_uuid", "distance", "duration_ticks", "timeout_ticks"],
+      "surface": ["timeout_ticks"]
+    }
   },
   {
     "name": "replay_start",
