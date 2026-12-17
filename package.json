@@ -3,6 +3,10 @@
   "version": "0.1.0",
   "type": "module",
   "description": "Minecraft Java MCP controls, test recording, and NeoForge replay for DeepSeek Harness",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dsh-plugins/dsh-minecraft-gametest.git"
+  },
   "exports": {
     ".": { "types": "./lib/index.d.ts", "default": "./lib/index.js" },
     "./client": "./lib/client.js",
