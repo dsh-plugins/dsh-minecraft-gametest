@@ -20,10 +20,10 @@ pnpm pack
 | 26.2 | 26.2.0.95 | `mods/26.2/build/libs/` |
 | 26.3 | 26.3.0.113 | `mods/26.3/build/libs/` |
 
-`pnpm pack` 会构建并打包四个版本的模组 JAR。把插件和 loader 装进同一个 DSH profile。以下是 DSH 0.2.2-rc.4 的安装方式。
+`pnpm pack` 会构建并打包四个版本的模组 JAR。以下是 DSH 0.3.0-rc.3 的直接安装方式：
 
 ```sh
-dsh plugin --profile web add @dsh-plugin/dsh-loader@2.0.0-dev.43799314028 ./dsh-plugin-dsh-minecraft-gametest-0.1.0.tgz
+dsh plugin --profile web add @dsh-plugin/dsh-minecraft-gametest
 dsh web
 ```
 
