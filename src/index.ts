@@ -1,20 +1,25 @@
 import { readFileSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-attachment'
-import type { ToolDefinition, ToolRunContext } from '@deepseek-ai/dsh-tools'
-import { detectProfileDir, type HostAPI } from '@dsh-plugin/dsh-loader'
-import { ConfigError, defineConfig, type ConfigValues } from '@dsh-plugin/dsh-loader/config'
+import { createUserMessage, type ContextFormed } from '@deepseek-ai/dsh-llm'
+import type { ToolDefinition, ToolExecution } from '@deepseek-ai/dsh-tools'
+import { ConfigError, defineConfig, detectProfileDir, registerPluginConfig, type ConfigValues } from '@dsh-plugin/dsh-config-api/host'
 import { Accounts } from './accounts.js'
 import { GameInstallation, describeError, versions } from './installation.js'
 import { GameLauncher } from './launcher.js'
 import type { Connection } from './mcp.js'
 import { GamePool, settleRecordedTask, type Lease, type PoolSettings } from './pool.js'
 
+declare module '@deepseek-ai/dsh-llm' {
+  interface MessageSourceMap {
+    'minecraft-gametest': { kind: 'minecraft-gametest'; form: 'notice'; summary: string } & ContextFormed
+  }
+}
+
 export const name = '@dsh-plugin/dsh-minecraft-gametest'
-export const inject = ['dshLoader', 'tools', 'attachments']
+export const inject = ['tools', 'attachments']
 
 const CONFIG_ID = 'minecraft-gametest'
 const template = defineConfig({
@@ -107,23 +112,16 @@ function toolArguments(tool: ToolSpec, args: Record<string, unknown>): Record<st
     !Object.hasOwn(properties, key) || required.includes(key) || value !== '' && (!used || used.includes(key))))
 }
 
-function owner(exec: ToolRunContext) {
+function owner(exec: ToolExecution) {
   if (!exec.agent) throw new Error('This operation requires a DSH session')
   return exec.agent.session.header.id
 }
 
 function profileData(ctx: Context) {
-  const loader = ctx.get('loader') as { ctx?: { baseUrl?: string }, config?: { baseUrl?: string } } | undefined
-  for (const url of [ctx.baseUrl, loader?.ctx?.baseUrl, loader?.config?.baseUrl]) {
-    if (!url?.startsWith('file:')) continue
-    const folder = fileURLToPath(new URL('.', url))
-    try {
-      if (JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')).dsh?.profile !== undefined) {
-        return join(folder, 'data', 'dsh-minecraft-gametest')
-      }
-    } catch { /* Try the active loader's base URL or the installed package location. */ }
-  }
-  const folder = detectProfileDir({ moduleUrl: import.meta.url })
+  const folder = detectProfileDir(
+    ctx as { baseUrl?: string; get?(name: string): unknown },
+    { moduleUrl: import.meta.url },
+  )
   if (!folder) throw new Error('Cannot locate the active DSH profile for Minecraft GameTest')
   return join(folder, 'data', 'dsh-minecraft-gametest')
 }
@@ -162,9 +160,22 @@ function poolSettings(value: ConfigValues): PoolSettings {
   return { enabled: value.enabled === true, version, java, minimum, maximum, connections }
 }
 
-export async function apply(ctx: Context & { dshLoader: HostAPI }) {
-  const lifecycle = { effect: (activate: () => void | (() => void)) => ctx.effect(() => activate() ?? (() => {})) }
-  const config = await ctx.dshLoader.config.register(lifecycle, template)
+export async function apply(ctx: Context) {
+  const configCtx: Parameters<typeof registerPluginConfig>[0] = {
+    baseUrl: (ctx as { baseUrl?: string }).baseUrl,
+    get: key => ctx.get(key),
+    ...(typeof ctx.inject === 'function'
+      ? {
+          inject: (names, cb) => ctx.inject(names as never, scope => cb({
+            baseUrl: (scope as { baseUrl?: string }).baseUrl,
+            get: key => scope.get(key),
+            effect: fn => scope.effect(() => fn() ?? (() => {})),
+          })),
+        }
+      : {}),
+    effect: fn => ctx.effect(() => fn() ?? (() => {})),
+  }
+  const config = await registerPluginConfig(configCtx, template, { moduleUrl: import.meta.url })
   const root = profileData(ctx)
   await mkdir(root, { recursive: true, mode: 0o700 })
   const directory = join(root, 'recordings')
@@ -194,18 +205,30 @@ export async function apply(ctx: Context & { dshLoader: HostAPI }) {
   }
   const settings = (value: ConfigValues) => value.settings as ConfigValues
   configure(settings(config.get().value))
-  const unwatch = config.watch(({ value }) => configure(settings(value)))
+
+  const toolDefinitions: ToolDefinition[] = []
+  let activeToolDisposers: (() => void)[] = []
+  const reconcileTools = () => {
+    const enabled = settings(config.get().value).enabled === true
+    if (enabled && activeToolDisposers.length === 0) {
+      activeToolDisposers = toolDefinitions.map(definition => ctx.tools.register(definition))
+    } else if (!enabled && activeToolDisposers.length > 0) {
+      for (const dispose of activeToolDisposers.splice(0)) dispose()
+    }
+  }
+
+  const unwatch = config.watch(({ value }) => {
+    configure(settings(value))
+    reconcileTools()
+  })
   const onExit = () => launcher.stopOnExit()
   process.once('exit', onExit)
   ctx.effect(() => () => {
     unwatch()
+    for (const dispose of activeToolDisposers.splice(0)) dispose()
     void pool.close().finally(() => process.off('exit', onExit))
   })
 
-  const registry = ctx.dshLoader.services.get('tools') as {
-    register(definition: ToolDefinition, options: { when: () => boolean }): () => void
-  }
-  const when = () => settings(config.get().value).enabled === true
   const namedRecording = {
     type: 'object',
     additionalProperties: false,
@@ -217,9 +240,9 @@ export async function apply(ctx: Context & { dshLoader: HostAPI }) {
     tool: string,
     description: string,
     parameters: JsonSchema,
-    execute: (args: Record<string, unknown>, exec: ToolRunContext, lease: Lease) => Promise<unknown>,
+    execute: (args: Record<string, unknown>, exec: ToolExecution, lease: Lease) => Promise<unknown>,
   ) {
-    const dispose = registry.register({
+    toolDefinitions.push({
       name: `mc_${tool}`,
       description,
       parameters,
@@ -238,15 +261,14 @@ export async function apply(ctx: Context & { dshLoader: HostAPI }) {
         return pool.use(session, version => {
           const agent = exec.agent!
           const summary = `Minecraft ${version} is ready`
-          const message = ctx.dshLoader.llm.createUserMessage({
+          const message = createUserMessage({
             source: { kind: 'minecraft-gametest', form: 'notice', summary },
             content: [{ type: 'text', text: `${summary}. A game has been assigned to this session at the title screen. You can resume using the mc_ tools.` }],
           }) as Parameters<typeof agent.followup>[0]
           agent.followup(message)
         }, exec.signal, lease => execute(args as Record<string, unknown>, exec, lease))
       },
-    }, { when })
-    ctx.effect(() => dispose)
+    })
   }
 
   for (const tool of toolSpecs) {
@@ -298,6 +320,8 @@ export async function apply(ctx: Context & { dshLoader: HostAPI }) {
     const { data } = await mcp.call(connection, 'replay_start', { recording })
     return { data }
   })
+
+  reconcileTools()
 
   config.registerOperation('status', async () => ({
     value: { ...pool.status(), configError, accounts: await accounts.list() },

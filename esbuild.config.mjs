@@ -10,7 +10,7 @@ await build({
   platform: 'browser',
   target: 'es2022',
   jsx: 'automatic',
-  external: ['react', 'react/*', 'react-dom', 'react-dom/*', '@dsh-plugin/dsh-loader/client'],
+  external: ['react', 'react/*', 'react-dom', 'react-dom/*', '@deepseek-ai/cordis'],
   define: { 'process.env.NODE_ENV': '"production"' },
   banner: { js: 'window.__ModuleLoader__.load({ id: "@dsh-plugin/dsh-minecraft-gametest", factory: (require) => { var module = { exports: {} }; var exports = module.exports;' },
   footer: { js: 'return module.exports; } });' },

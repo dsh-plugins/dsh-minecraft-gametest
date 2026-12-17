@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ConfigPanelProps, DshLoaderUi } from '@dsh-plugin/dsh-loader/client'
+import type { Context } from '@deepseek-ai/cordis'
+import { mountPluginConfig, type ConfigPanelProps } from '@dsh-plugin/dsh-config-api/client'
 import {
   Alert, Button, Card, DshProvider, Field, Input, InputNumber, Progress, Select, Switch, Textarea,
 } from '@dsh-plugin/dsh-ui-components'
 import versions from '../../protocol/versions.json'
 
 const CONFIG_ID = 'minecraft-gametest'
-export const inject = ['dshLoaderUi']
+export const name = '@dsh-plugin/dsh-minecraft-gametest'
+export const inject = ['slots']
 
 type Settings = {
   enabled: boolean
@@ -227,6 +229,22 @@ function ConnectionPanel({ client, value, setValue }: ConfigPanelProps) {
   )
 }
 
-export function apply(ctx: Parameters<DshLoaderUi['config']['registerPanel']>[0] & { dshLoaderUi: DshLoaderUi }) {
-  ctx.dshLoaderUi.config.registerPanel(ctx, { id: 'connection', configId: CONFIG_ID, component: ConnectionPanel })
+export function apply(ctx: Context) {
+  const slots = ctx.get('slots') as Parameters<typeof mountPluginConfig>[0]['slots'] | undefined
+  mountPluginConfig(
+    {
+      ...(slots ? { slots } : {}),
+      get: key => ctx.get(key),
+      inject: (names, cb) => ctx.inject(names as never, scope => cb({
+        get: key => scope.get(key),
+        effect: fn => scope.effect(() => fn() ?? (() => {})),
+      })),
+      effect: fn => ctx.effect(() => fn() ?? (() => {})),
+    },
+    {
+      id: CONFIG_ID,
+      packageName: name,
+      panels: [{ id: 'connection', component: ConnectionPanel }],
+    },
+  )
 }
